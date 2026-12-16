@@ -20,6 +20,8 @@ let bd = null;
 let uid = null;
 let desligadores = [];
 let iniciando = false;
+let ultimoPedido = null; // { app, user } para tentar de novo quando a internet voltar
+let erroOuvir = false;
 
 const colecao = (nome) => collection(bd, "usuarios", uid, nome);
 const ref = (nome, id) => doc(bd, "usuarios", uid, nome, String(id));
@@ -105,10 +107,15 @@ function status() {
   const el = document.getElementById("sync-status");
   if (!el) return;
   if (!window.nuvem.pronta) el.textContent = "";
+  else if (erroOuvir) el.textContent = "Erro ao receber dados da conta. Feche e abra o app.";
   else if (navigator.onLine) el.textContent = "Sincronização ligada ✓";
   else el.textContent = "Sem internet: as alterações serão enviadas depois.";
 }
-window.addEventListener("online", status);
+window.addEventListener("online", () => {
+  status();
+  // Se não deu para ligar (ex.: abriu sem internet na primeira vez), tenta de novo
+  if (ultimoPedido && !window.nuvem.pronta) iniciarNuvem(ultimoPedido.app, ultimoPedido.user);
+});
 window.addEventListener("offline", status);
 
 // ---------- Janelinha da primeira sincronização ----------
@@ -243,6 +250,43 @@ async function primeiraSincronizacao() {
   }
 }
 
+// ---------- Envia o que mudou enquanto a sincronização estava desligada ----------
+async function enviarPendentes() {
+  const p = await lerPendentes();
+  const agora = Date.now();
+  const escritas = [];
+  ["decks", "cards"].forEach((nome) => {
+    if (!p[nome]) return;
+    p[nome].existem.forEach((x) => escritas.push([ref(nome, x.id), { ...x, sv: serverTimestamp() }]));
+    p[nome].apagados.forEach((id) =>
+      escritas.push([ref(nome, id), { id, apagado: true, atualizadoEm: agora, sv: serverTimestamp() }])
+    );
+  });
+  const porDia = new Map();
+  ((p.revisoes && p.revisoes.existem) || []).forEach((r) => {
+    const k = diaDe(r.quando);
+    if (!porDia.has(k)) porDia.set(k, []);
+    porDia.get(k).push(r);
+  });
+  porDia.forEach((lista, dia) =>
+    escritas.push([
+      ref("revisoes", dia),
+      { itens: arrayUnion(...lista), atualizadoEm: agora, sv: serverTimestamp() },
+      { merge: true },
+    ])
+  );
+
+  // O Firestore guarda os lotes no aparelho e envia quando houver internet
+  for (let i = 0; i < escritas.length; i += 400) {
+    const lote = writeBatch(bd);
+    escritas.slice(i, i + 400).forEach(([r, dados, opcoes]) =>
+      opcoes ? lote.set(r, dados, opcoes) : lote.set(r, dados)
+    );
+    lote.commit().catch(aviso);
+  }
+  limparFila(p.chaves);
+}
+
 // ---------- Recebe alterações do outro aparelho ----------
 const chaveEstado = () => "sync:" + uid;
 
@@ -268,31 +312,53 @@ function desligar() {
 
 function ouvir(estado) {
   desligar();
+  erroOuvir = false;
   ["decks", "cards", "revisoes"].forEach((nome) => {
     const desde = Timestamp.fromMillis(estado[nome] || 0);
     const q = query(colecao(nome), where("sv", ">", desde));
+    let fila = Promise.resolve(); // processa um retrato por vez, na ordem de chegada
+
+    const processar = async (snap) => {
+      let mudou = false;
+      let falhou = false;
+      for (const c of snap.docChanges()) {
+        if (c.type === "removed" || c.doc.metadata.hasPendingWrites) continue;
+        const dados = c.doc.data();
+        if (!dados.sv) continue;
+        try {
+          await aplicarRemoto(nome, dados);
+          mudou = true;
+        } catch (e) {
+          falhou = true;
+          aviso(e);
+        }
+      }
+      // Só avança o marcador com um retrato confirmado pelo servidor. O primeiro retrato
+      // vem do cache do aparelho, que tem as próprias alterações (mais novas) mas não as
+      // do outro aparelho: avançar ali fazia perder de vez o que o outro enviou.
+      if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites && !falhou) {
+        let maior = 0;
+        snap.docs.forEach((d) => {
+          const sv = d.get("sv");
+          if (sv && sv.toMillis) maior = Math.max(maior, sv.toMillis());
+        });
+        if (maior) guardarDesde(nome, maior - 1000);
+      }
+      if (mudou && window.atualizarTela) window.atualizarTela();
+    };
+
     desligadores.push(
       onSnapshot(
         q,
-        async (snap) => {
-          let maior = 0;
-          let mudou = false;
-          for (const c of snap.docChanges()) {
-            if (c.type === "removed" || c.doc.metadata.hasPendingWrites) continue;
-            const dados = c.doc.data();
-            if (!dados.sv) continue;
-            maior = Math.max(maior, dados.sv.toMillis());
-            try {
-              await aplicarRemoto(nome, dados);
-              mudou = true;
-            } catch (e) {
-              aviso(e);
-            }
-          }
-          if (maior) guardarDesde(nome, maior - 1000);
-          if (mudou && window.atualizarTela) window.atualizarTela();
+        { includeMetadataChanges: true },
+        (snap) => {
+          fila = fila.then(() => processar(snap)).catch(aviso);
         },
-        aviso
+        (e) => {
+          aviso(e);
+          erroOuvir = true;
+          status();
+        }
       )
     );
   });
@@ -300,6 +366,7 @@ function ouvir(estado) {
 
 // ---------- Liga e desliga (chamados pelo auth.js) ----------
 export async function iniciarNuvem(app, user) {
+  ultimoPedido = { app, user };
   if (iniciando || (uid === user.uid && window.nuvem.pronta)) return;
   iniciando = true;
   try {
@@ -309,10 +376,13 @@ export async function iniciarNuvem(app, user) {
     let estado = lerEstado();
     if (!estado) {
       await primeiraSincronizacao();
+      limparFila(); // já foi tudo enviado (ou trocado pelos dados da conta)
       estado = { decks: 0, cards: 0, revisoes: 0 };
       localStorage.setItem(chaveEstado(), JSON.stringify(estado));
     }
 
+    // Primeiro manda o que ficou parado neste aparelho, depois começa a ouvir
+    await enviarPendentes();
     window.nuvem.pronta = true;
     status();
     ouvir(estado);
@@ -331,6 +401,7 @@ export async function iniciarNuvem(app, user) {
 }
 
 export function pararNuvem() {
+  ultimoPedido = null;
   desligar();
   uid = null;
   window.nuvem.pronta = false;

@@ -17,6 +17,69 @@ function nuvemPronta() {
   return !!(window.nuvem && window.nuvem.pronta);
 }
 
+// ---------- Fila de alterações ainda não enviadas ----------
+// O que muda enquanto a sincronização não está ligada (sem internet na abertura,
+// antes do login terminar, erro ao ligar) fica anotado aqui e é enviado depois.
+const CHAVE_FILA = "sync:pendentes";
+let _fila = null;
+
+function filaPendente() {
+  if (!_fila) {
+    try {
+      _fila = new Set(JSON.parse(localStorage.getItem(CHAVE_FILA) || "[]"));
+    } catch (e) {
+      _fila = new Set();
+    }
+  }
+  return _fila;
+}
+
+function enfileirar(nome, ids) {
+  const fila = filaPendente();
+  ids.forEach((id) => fila.add(nome + ":" + id));
+  localStorage.setItem(CHAVE_FILA, JSON.stringify([...fila]));
+}
+
+// Sem argumento esvazia a fila; com uma lista, tira só esses itens
+function limparFila(chaves) {
+  if (!chaves) _fila = new Set();
+  else chaves.forEach((k) => filaPendente().delete(k));
+  if (filaPendente().size === 0) localStorage.removeItem(CHAVE_FILA);
+  else localStorage.setItem(CHAVE_FILA, JSON.stringify([...filaPendente()]));
+}
+
+// Envia ou anota, conforme a sincronização esteja ligada ou não
+function avisarNuvem(nome, ids, enviar) {
+  if (nuvemPronta()) enviar();
+  else enfileirar(nome, ids);
+}
+
+// Lê do aparelho o que está na fila: { decks: { existem: [...], apagados: [ids] }, ... }
+async function lerPendentes() {
+  const fila = [...filaPendente()];
+  const saida = { chaves: fila };
+  if (fila.length === 0) return saida;
+  const db = await abrirBanco();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(["decks", "cards", "revisoes"], "readonly");
+    fila.forEach((chave) => {
+      const i = chave.indexOf(":");
+      const nome = chave.slice(0, i);
+      const id = Number(chave.slice(i + 1));
+      if (!["decks", "cards", "revisoes"].includes(nome) || !id) return;
+      if (!saida[nome]) saida[nome] = { existem: [], apagados: [] };
+      const req = tx.objectStore(nome).get(id);
+      req.onsuccess = () => {
+        if (req.result) saida[nome].existem.push(req.result);
+        else saida[nome].apagados.push(id);
+      };
+    });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  return saida;
+}
+
 function abrirBanco() {
   return new Promise((resolve, reject) => {
     if (_db) return resolve(_db);
@@ -70,7 +133,7 @@ async function listarDecks() {
 async function salvarDeck(deck) {
   const d = { ...deck, id: deck.id ?? novoId(), atualizadoEm: Date.now() };
   await transacao("decks", "readwrite", (s) => s.put(d));
-  if (nuvemPronta()) window.nuvem.salvar("decks", d);
+  avisarNuvem("decks", [d.id], () => window.nuvem.salvar("decks", d));
   return d.id;
 }
 
@@ -97,6 +160,10 @@ async function apagarDeck(id) {
     tx.onerror = () => reject(tx.error);
   });
   if (nuvemPronta()) window.nuvem.apagarDeck(id, idsCards);
+  else {
+    enfileirar("decks", [id]);
+    enfileirar("cards", idsCards);
+  }
 }
 
 // ---------- Árvore de decks (subdecks) ----------
@@ -229,19 +296,19 @@ const contarCards = (deckId) =>
 async function salvarCard(card) {
   const c = { ...card, id: card.id ?? novoId(), atualizadoEm: Date.now() };
   await transacao("cards", "readwrite", (s) => s.put(c));
-  if (nuvemPronta()) window.nuvem.salvar("cards", c);
+  avisarNuvem("cards", [c.id], () => window.nuvem.salvar("cards", c));
   return c.id;
 }
 
 async function apagarCard(id) {
   await transacao("cards", "readwrite", (s) => s.delete(id));
-  if (nuvemPronta()) window.nuvem.apagar("cards", id);
+  avisarNuvem("cards", [id], () => window.nuvem.apagar("cards", id));
 }
 
 async function salvarRevisao(rev) {
   const r = { ...rev, id: rev.id ?? novoId() };
   await transacao("revisoes", "readwrite", (s) => s.put(r));
-  if (nuvemPronta()) window.nuvem.salvarRevisao(r);
+  avisarNuvem("revisoes", [r.id], () => window.nuvem.salvarRevisao(r));
 }
 
 // Lê tudo que está guardado, para o backup
@@ -291,7 +358,7 @@ async function salvarVariosCards(lista) {
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });
-  if (nuvemPronta()) window.nuvem.salvarVarios(cards);
+  avisarNuvem("cards", cards.map((c) => c.id), () => window.nuvem.salvarVarios(cards));
 }
 
 // Quantos cartões novos e revisões já foram feitos hoje, por deck
@@ -326,7 +393,11 @@ async function aplicarRemoto(nome, d) {
       // Revisões nunca mudam: só entram as que ainda não existem aqui
       (dados.itens || []).forEach((r) => {
         const req = loja.add(r);
-        req.onerror = (ev) => ev.preventDefault();
+        // Já existe: ignora sem derrubar a transação (e sem cair no tx.onerror)
+        req.onerror = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+        };
       });
     } else {
       const loja = tx.objectStore(nome);
@@ -345,12 +416,12 @@ async function aplicarRemoto(nome, d) {
           };
         }
       } else {
-        const req = loja.get(id);
-        req.onsuccess = () => {
-          const local = req.result;
-          // só sobrescreve se a versão da nuvem for mais nova
-          if (!local || (local.atualizadoEm ?? 0) <= (dados.atualizadoEm ?? 0)) loja.put(dados);
-        };
+        // Quem chegou por último no servidor vale. Comparar o relógio de cada aparelho
+        // (atualizadoEm) fazia um aparelho recusar para sempre a edição do outro quando
+        // as horas do PC e do celular não batiam. Alterações locais ainda não enviadas
+        // não correm risco: a fila é enviada antes de começar a ouvir, e o Firestore
+        // marca as que estão a caminho (hasPendingWrites), que o nuvem.js ignora.
+        loja.put(dados);
       }
     }
 
