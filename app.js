@@ -113,7 +113,7 @@ function aplicarTema(tema) {
 
   document
     .querySelector('meta[name="theme-color"]')
-    .setAttribute("content", tema === "claro" ? "#F4F4F4" : "#0E0E0E");
+    .setAttribute("content", tema === "claro" ? "#F2F3F5" : "#0E0E0E");
 }
 
 document.querySelectorAll(".botao-tema").forEach((b) => {
@@ -231,6 +231,28 @@ function opcoesDestino(selectEl, decks, permitidos, comRaiz, textoRaiz) {
     .forEach((x) => add(String(x.id), x.caminho));
 }
 
+// ---------- Cor de cada deck ----------
+// Cada deck principal ganha uma cor fixa (sempre a mesma, em qualquer aparelho,
+// porque vem do número do deck). Os subdecks usam a cor do deck principal.
+const CORES_DECK = ["#1F5C4D", "#6D28D9", "#B45309", "#BE185D", "#0F766E", "#7F1D3A", "#15803D", "#5F7A0A", "#1D4ED8", "#C2410C"];
+function raizDoDeck(decks, deck) {
+  const porId = new Map(decks.map((d) => [d.id, d]));
+  let atual = deck;
+  const vistos = new Set();
+  while (atual && atual.parentId != null && porId.has(atual.parentId) && !vistos.has(atual.id)) {
+    vistos.add(atual.id);
+    atual = porId.get(atual.parentId);
+  }
+  return atual || deck;
+}
+function corDoDeck(decks, deck) {
+  const id = raizDoDeck(decks, deck).id;
+  // "embaralha" os dígitos do número para decks criados juntos não ficarem da mesma cor
+  let h = 2166136261;
+  for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return CORES_DECK[(h >>> 0) % CORES_DECK.length];
+}
+
 // ---------- Lista de decks (árvore) ----------
 async function renderizarDecks() {
   const decks = await listarDecks();
@@ -248,16 +270,33 @@ async function renderizarDecks() {
     const pend = somarContadores(ids, cardsMapa, feitosMapa);
 
     const item = document.createElement("div");
-    item.className = "deck-item";
+    item.className = "deck-item deck-bloco";
     aplicarRecuo(item, nivel);
+    item.style.setProperty("--cor-deck", corDoDeck(decks, deck));
 
     const toggle = criarToggle(deck, temFilhos, recolhidos, renderizarDecks);
+
+    // Número grande: quantos cartões este deck tem para hoje
+    const hoje = pend.novos + pend.aprender + pend.revisar;
+    const num = document.createElement("span");
+    num.className = "deck-hoje";
+    num.textContent = hoje;
+    num.addEventListener("click", () => abrirDeck(deck));
 
     const info = document.createElement("div");
     info.className = "deck-info";
     const nome = document.createElement("span");
     nome.className = "deck-nome";
     nome.textContent = deck.nome;
+    if (nivel > 0) {
+      const pai = decks.find((d) => d.id === deck.parentId);
+      if (pai) {
+        const rotuloPai = document.createElement("span");
+        rotuloPai.className = "deck-pai";
+        rotuloPai.textContent = pai.nome;
+        info.append(rotuloPai);
+      }
+    }
     const contador = document.createElement("span");
     contador.className = "deck-qtd";
     contador.textContent =
@@ -275,7 +314,7 @@ async function renderizarDecks() {
     btnMenu.setAttribute("aria-label", "Opções do deck " + deck.nome);
     btnMenu.addEventListener("click", () => abrirMenuDeck(deck));
 
-    item.append(toggle, info, btnMenu);
+    item.append(num, toggle, btnMenu, info);
     lista.appendChild(item);
   }
 }
@@ -886,6 +925,7 @@ async function renderizarEstudo() {
     const item = document.createElement("div");
     item.className = "deck-item";
     aplicarRecuo(item, nivel);
+    item.style.setProperty("--cor-deck", corDoDeck(decks, deck));
 
     const toggle = criarToggle(deck, temFilhos, recolhidos, renderizarEstudo);
 
@@ -925,6 +965,7 @@ async function renderizarEstudo() {
 }
 
 // ---------- Estudo ----------
+const TODOS_DECKS = { id: "__todos", nome: "Todos os decks" };
 let sessao = null; // { fila, respondidos, revelado, origem }
 
 async function iniciarEstudo(deck, origem, filtro = null) {
@@ -932,7 +973,8 @@ async function iniciarEstudo(deck, origem, filtro = null) {
 
   // Estuda o deck e todos os subdecks juntos
   const decks = await listarDecks();
-  const ids = idsDaSubarvore(decks, deckAberto.id);
+  // "Estudar tudo": junta todos os decks numa sessão só
+  const ids = deckAberto.id === TODOS_DECKS.id ? decks.map((d) => d.id) : idsDaSubarvore(decks, deckAberto.id);
   const feitosMapa = await feitosHojePorDeck();
   const agora = Date.now();
 
@@ -948,6 +990,11 @@ async function iniciarEstudo(deck, origem, filtro = null) {
       else pendentes.push(c);
     });
   }
+
+  document.getElementById("estudo-card").style.setProperty(
+    "--cor-deck",
+    deckAberto.id === TODOS_DECKS.id ? "var(--destaque)" : corDoDeck(decks, deckAberto)
+  );
 
   if (totalCards === 0) {
     alert("Este deck (e seus subdecks) ainda não tem cartões. Crie alguns primeiro.");
@@ -1065,7 +1112,11 @@ function sairDoEstudo() {
   document.getElementById("estudo-fim").classList.add("oculto");
   document.getElementById("estudo-vazio").classList.remove("oculto");
 
-  if (origem === "tab") {
+  if (origem === "inicio") {
+    deckAberto = null;
+    mostrarTela("decks");
+    renderizarDecks();
+  } else if (origem === "tab") {
     mostrarTela("estudo");
     renderizarEstudo();
   } else {
@@ -1243,7 +1294,14 @@ function mostrarErro(titulo, detalhe) {
 }
 // ---------- Início ----------
 async function iniciar() {
-  aplicarTema(localStorage.getItem("tema") || "escuro");
+  // Layout novo (v3): na primeira abertura passa para o tema claro e a cor azul.
+  // Depois disso, o que você escolher em Ajustes continua valendo.
+  if (!localStorage.getItem("layoutV3")) {
+    localStorage.setItem("tema", "claro");
+    localStorage.setItem("corLayout", "azul");
+    localStorage.setItem("layoutV3", "1");
+  }
+  aplicarTema(localStorage.getItem("tema") || "claro");
   mostrarUltimoBackup();
   mostrarTela("decks");
 

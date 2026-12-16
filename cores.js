@@ -28,7 +28,7 @@
     { id: "cafe",      nome: "Café",         e: "#B08968", c: "#5C3A21" },
     { id: "grafite",   nome: "Grafite",      e: "#94A3B8", c: "#334155" },
   ];
-  const PADRAO = "menta";
+  const PADRAO = "azul";
   const CHAVE = "corLayout";
 
   // "#5FB89E" + 0.16 -> "rgba(95,184,158,0.16)"
@@ -70,7 +70,7 @@
   let atual = localStorage.getItem(CHAVE) || PADRAO;
   aplicar(atual); // já na abertura do app
 
-  /  // ---------- Janela com as cores ----------
+  // ---------- Janela com as cores ----------
   const janela = document.createElement("div");
   janela.className = "modal oculto";
   janela.innerHTML =

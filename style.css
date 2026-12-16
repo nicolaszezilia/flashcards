@@ -1334,3 +1334,291 @@ nav button .ico { width: 24px; height: 24px; }
   border-radius: 12px;
 }
 .card-item .img-card { max-height: 56px; width: auto; margin: 4px 0; }
+
+/* =====================================================
+   LAYOUT v3: tema claro, decks coloridos e painel no PC
+   ===================================================== */
+
+:root {
+  --fonte-titulo: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+:root[data-tema="claro"] {
+  --fundo: #F2F3F5;
+  --superficie: #FFFFFF;
+  --texto: #15171A;
+  --texto-suave: #5E636B;
+  --borda: #E3E5E9;
+  --borda-forte: #D0D4DA;
+  --sombra: 0 1px 2px rgba(21, 23, 26, 0.04), 0 10px 24px -16px rgba(21, 23, 26, 0.25);
+}
+header h1, h2, .vazio h3, .num-hoje, .anel-centro b { letter-spacing: -0.02em; }
+header { background: var(--fundo); }
+
+/* ----- Painel do dia (topo da tela de decks) ----- */
+#painel-hoje { display: grid; gap: 12px; margin-bottom: 22px; }
+.ph-resumo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 22px;
+  background: #15171A;
+  color: #FFFFFF;
+}
+:root[data-tema="escuro"] .ph-resumo { background: var(--superficie); border: 1px solid var(--borda); }
+.ph-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ph-topo b { font-size: 17px; }
+.ph-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(226, 163, 59, 0.2);
+  color: #F5C46B;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ph-streak .ico { width: 16px; height: 16px; }
+.ph-streak.zero { background: rgba(255, 255, 255, 0.1); color: #B8BCC2; }
+.ph-tira { display: flex; gap: 3px; }
+.ph-tira .ph-dia { flex: 1; height: 10px; border-radius: 2px; }
+.ph-sub { margin: 0; font-size: 13px; color: #B8BCC2; }
+.ph-dia { display: block; background: rgba(255, 255, 255, 0.12); }
+.ph-resumo .ph-dia.n1 { background: color-mix(in srgb, var(--destaque) 35%, #6B7280); }
+.ph-resumo .ph-dia.n2 { background: color-mix(in srgb, var(--destaque) 60%, #FFFFFF); }
+.ph-resumo .ph-dia.n3 { background: color-mix(in srgb, var(--destaque) 30%, #FFFFFF); }
+.ph-estudar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  border: none;
+  border-radius: 14px;
+  background: var(--destaque);
+  color: var(--sobre-destaque);
+  font-size: 16px;
+  font-weight: 700;
+}
+:root[data-tema="claro"] .ph-estudar { background: color-mix(in srgb, var(--destaque) 85%, #FFFFFF); color: #FFFFFF; }
+.ph-estudar .ico { width: 16px; height: 16px; fill: currentColor; }
+.ph-estudar:disabled { opacity: 0.45; }
+.ph-stats, .ph-mapa-caixa { display: none; }
+
+/* ----- Decks como blocos coloridos ----- */
+#lista-decks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#lista-decks .deck-bloco {
+  margin: 0 !important;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "num toggle menu" "info info info";
+  align-items: start;
+  min-height: 132px;
+  padding: 12px 6px 14px 14px;
+  border: none;
+  border-radius: 20px;
+  background: var(--cor-deck, var(--destaque));
+  color: #FFFFFF;
+  box-shadow: 0 12px 24px -18px var(--cor-deck, #000);
+}
+#lista-decks .deck-hoje {
+  grid-area: num;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  padding-top: 4px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+#lista-decks .deck-toggle {
+  grid-area: toggle;
+  margin: 0 2px 0 0;
+  background: rgba(255, 255, 255, 0.2);
+  color: #FFFFFF;
+}
+#lista-decks .deck-toggle.sem { display: none; }
+#lista-decks .deck-editar { grid-area: menu; width: 36px; height: 36px; color: rgba(255, 255, 255, 0.85); }
+#lista-decks .deck-info { grid-area: info; align-self: end; padding: 14px 8px 0 0; }
+#lista-decks .deck-nome {
+  font-family: var(--fonte-texto);
+  font-size: 16px;
+  font-weight: 650;
+  color: inherit;
+}
+#lista-decks .deck-pai {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+#lista-decks .deck-qtd { color: inherit; opacity: 0.85; }
+#lista-decks .deck-bloco:not(.sub) .chip,
+#lista-decks .deck-bloco:not(.sub) .chip.zero { color: #FFFFFF; opacity: 1; }
+#lista-decks .deck-bloco:not(.sub) .chip::before { background: #FFFFFF; opacity: 0.18; }
+#lista-decks .deck-bloco:not(.sub) .chip.zero { opacity: 0.7; }
+
+/* Subdecks: mesmo tom do deck principal, em versão clara */
+#lista-decks .deck-bloco.sub {
+  background: color-mix(in srgb, var(--cor-deck) 10%, var(--superficie));
+  border: 1.5px solid color-mix(in srgb, var(--cor-deck) 28%, transparent);
+  color: var(--texto);
+  box-shadow: none;
+}
+#lista-decks .deck-bloco.sub .deck-hoje { color: var(--cor-deck); }
+:root[data-tema="escuro"] #lista-decks .deck-bloco.sub .deck-hoje { color: var(--texto); }
+#lista-decks .deck-bloco.sub .deck-toggle {
+  background: color-mix(in srgb, var(--cor-deck) 15%, transparent);
+  color: var(--texto);
+}
+#lista-decks .deck-bloco.sub .deck-editar { color: var(--texto-suave); }
+#lista-decks .deck-bloco.sub .deck-qtd { color: var(--texto-suave); opacity: 1; }
+#lista-decks .deck-bloco.sub .deck-nome { font-size: 15px; }
+
+/* No celular, os blocos mostram só o total; as pílulas aparecem na tela do deck */
+@media (max-width: 699px) {
+  #lista-decks .deck-qtd + .deck-qtd { display: none; }
+}
+@media (min-width: 700px) {
+  #lista-decks { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  #lista-decks .deck-bloco { min-height: 150px; }
+}
+
+/* Aba Estudar: lombada na cor do deck */
+#lista-estudo .deck-item,
+#lista-estudo .deck-item.sub {
+  box-shadow: inset 5px 0 0 var(--cor-deck, var(--destaque)), var(--sombra);
+}
+#lista-estudo .deck-item.sub { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--cor-deck) 55%, transparent); }
+
+/* ----- Sessão de estudo: cartão com faixa na cor do deck ----- */
+.estudo-card {
+  border: none;
+  border-top: 10px solid var(--cor-deck, var(--destaque));
+  border-radius: 24px;
+  font-family: var(--fonte-texto);
+  box-shadow: 0 18px 40px -22px rgba(21, 23, 26, 0.4);
+}
+:root[data-tema="claro"] #estudo-verso {
+  background: var(--fundo);
+  box-shadow: none;
+}
+.notas { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.nota { min-height: 64px; font-size: 15px; padding: 0 2px; }
+.nota small { font-size: 11.5px; }
+:root[data-tema="claro"] .nota { border: none; }
+:root[data-tema="claro"] .nota::before { display: none; }
+:root[data-tema="claro"] .nota.errei { background: #FBE3DD; color: #9A3412; }
+:root[data-tema="claro"] .nota.dificil { background: #FCEFD2; color: #854D0E; }
+:root[data-tema="claro"] .nota.bom { background: #15171A; color: #FFFFFF; }
+:root[data-tema="claro"] .nota.facil { background: #DCEBFA; color: #1E40AF; }
+
+/* ----- Marca do app (só aparece no PC) ----- */
+.nav-marca { display: none; }
+
+/* =====================================================
+   PC / tela larga: barra lateral e painel completo
+   ===================================================== */
+@media (min-width: 1000px) {
+  nav {
+    top: 0;
+    right: auto;
+    bottom: 0;
+    width: 232px;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 24px 14px;
+    border-right: 1px solid var(--borda);
+    box-shadow: none;
+  }
+  .nav-marca {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 8px 22px;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--texto);
+  }
+  .nav-logo {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: var(--texto);
+    color: var(--fundo);
+  }
+  .nav-logo .ico { width: 18px; height: 18px; }
+  nav button {
+    flex: none;
+    min-height: 46px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 0 12px;
+    border-radius: 12px;
+  }
+  nav button span { font-size: 15px; letter-spacing: 0; }
+  nav button .ico { width: 20px; height: 20px; }
+  nav button.ativo { background: var(--destaque-suave); }
+  nav button.ativo::before { display: none; }
+
+  header, main { margin-left: 232px; }
+  header { padding: 28px 40px 8px; }
+  main { max-width: 1180px; padding: 20px 40px 60px; }
+  .fab { right: 40px; bottom: 36px; }
+
+  body.estudando header, body.estudando main { margin-left: 0; }
+  body.estudando main { max-width: 760px; margin: 0 auto; padding-bottom: 200px; }
+  body.estudando header { max-width: 760px; margin: 0 auto; }
+  .estudo-acoes { left: max(0px, calc(50% - 380px)); right: max(0px, calc(50% - 380px)); border-radius: 20px 20px 0 0; }
+
+  .modal { padding-top: 10vh; }
+
+  #painel-hoje { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; margin-bottom: 28px; }
+  .ph-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .ph-stat {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--superficie);
+    border: 1px solid var(--borda);
+  }
+  .ph-stat b { font-size: 26px; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .ph-stat span { margin-top: 2px; font-size: 12px; color: var(--texto-suave); }
+  .ph-mapa-caixa {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 18px;
+    border-radius: 16px;
+    background: var(--superficie);
+    border: 1px solid var(--borda);
+  }
+  .ph-mapa-caixa h3 { margin: 0; font-size: 14px; }
+  .ph-mapa {
+    display: grid;
+    grid-template-rows: repeat(7, 12px);
+    grid-auto-flow: column;
+    grid-auto-columns: 12px;
+    gap: 4px;
+  }
+  .ph-mapa .ph-dia { border-radius: 3px; background: var(--borda); }
+  .ph-mapa .ph-dia.n1 { background: color-mix(in srgb, var(--destaque) 30%, var(--superficie)); }
+  .ph-mapa .ph-dia.n2 { background: color-mix(in srgb, var(--destaque) 60%, var(--superficie)); }
+  .ph-mapa .ph-dia.n3 { background: var(--destaque); }
+}
