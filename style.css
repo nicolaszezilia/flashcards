@@ -1462,43 +1462,24 @@ header { background: var(--fundo); }
   opacity: 0.75;
 }
 #lista-decks .deck-qtd { color: inherit; opacity: 0.85; }
-#lista-decks .deck-bloco:not(.sub) .chip,
-#lista-decks .deck-bloco:not(.sub) .chip.zero { color: #FFFFFF; opacity: 1; }
-#lista-decks .deck-bloco:not(.sub) .chip::before { background: #FFFFFF; opacity: 0.18; }
-#lista-decks .deck-bloco:not(.sub) .chip.zero { opacity: 0.7; }
+#lista-decks .deck-bloco .chip,
+#lista-decks .deck-bloco .chip.zero { color: #FFFFFF; opacity: 1; }
+#lista-decks .deck-bloco .chip::before { background: #FFFFFF; opacity: 0.18; }
+#lista-decks .deck-bloco .chip.zero { opacity: 0.7; }
 
-/* Subdecks: bloco baixo e compacto, fundo neutro e uma faixa na cor
-   do deck principal para mostrar a que deck pertence */
+/* Subdecks: bloco menor e cinza, com o nome do deck principal em cima */
 #lista-decks .deck-bloco.sub {
   align-self: start;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-areas: "num info toggle menu";
-  align-items: center;
-  min-height: 0;
-  padding: 6px 4px 6px 16px;
-  border-radius: 14px;
-  background: var(--superficie);
-  border: 1px solid var(--borda);
-  box-shadow: inset 5px 0 0 var(--cor-deck);
-  color: var(--texto);
+  min-height: 92px;
+  padding: 10px 6px 12px 14px;
+  border-radius: 16px;
+  background: #5B6472;
+  box-shadow: none;
 }
-#lista-decks .deck-bloco.sub .deck-hoje {
-  min-width: 30px;
-  padding: 0 10px 0 0;
-  font-size: 20px;
-  text-align: center;
-  color: var(--cor-deck);
-}
-:root[data-tema="escuro"] #lista-decks .deck-bloco.sub .deck-hoje { color: var(--texto); }
-#lista-decks .deck-bloco.sub .deck-info { align-self: center; padding: 4px 6px 4px 0; }
-#lista-decks .deck-bloco.sub .deck-pai { display: none; }
-#lista-decks .deck-bloco.sub .deck-toggle {
-  background: color-mix(in srgb, var(--cor-deck) 15%, transparent);
-  color: var(--texto);
-}
-#lista-decks .deck-bloco.sub .deck-editar { width: 32px; height: 32px; color: var(--texto-suave); }
-#lista-decks .deck-bloco.sub .deck-qtd { font-size: 12px; color: var(--texto-suave); opacity: 1; }
-#lista-decks .deck-bloco.sub .deck-nome { font-size: 14px; font-weight: 600; }
+#lista-decks .deck-bloco.sub .deck-hoje { font-size: 24px; padding-top: 2px; }
+#lista-decks .deck-bloco.sub .deck-info { padding-top: 8px; }
+#lista-decks .deck-bloco.sub .deck-pai { font-size: 10px; }
+#lista-decks .deck-bloco.sub .deck-nome { font-size: 14px; }
 #lista-decks .deck-bloco.sub .deck-qtd + .deck-qtd { display: none; }
 
 /* No celular, os blocos mostram só o total; as pílulas aparecem na tela do deck */
@@ -1508,7 +1489,7 @@ header { background: var(--fundo); }
 @media (min-width: 700px) {
   #lista-decks { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
   #lista-decks .deck-bloco { min-height: 150px; }
-  #lista-decks .deck-bloco.sub { min-height: 0; }
+  #lista-decks .deck-bloco.sub { min-height: 92px; }
 }
 
 /* Aba Estudar: lombada na cor do deck */
