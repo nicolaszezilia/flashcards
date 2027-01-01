@@ -3,7 +3,7 @@
 // 2. Publique este sw.js junto com os arquivos alterados, na mesma vez.
 // 3. Publique por upload de arquivo. Nunca copie e cole o texto deste arquivo.
 // Arquivo novo no app: inclua também em uma das duas listas abaixo.
-const CACHE = "flashcards-v26";
+const CACHE = "flashcards-v27";
 const CACHE_SDK = "flashcards-sdk"; // arquivos do Firebase: não é apagado nas atualizações
 const ESPERA = 4000; // internet que não responde nesse tempo conta como sem internet
 
