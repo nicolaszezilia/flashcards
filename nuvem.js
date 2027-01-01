@@ -11,6 +11,7 @@ import {
   writeBatch,
   setDoc,
   arrayUnion,
+  arrayRemove,
   serverTimestamp,
   Timestamp,
   getDocsFromServer,
@@ -55,9 +56,16 @@ function criarBanco(app) {
   }
 }
 
+const escritaDesfeita = (rev) => [
+  ref("revisoes", diaDe(rev.quando)),
+  { itens: arrayRemove(rev), apagadas: arrayUnion(rev.id), atualizadoEm: Date.now(), sv: serverTimestamp() },
+  { merge: true },
+];
+
 // ---------- Usado pelo db.js a cada alteração ----------
 window.nuvem = {
   pronta: false,
+  ligando: false, // enquanto envia o que estava parado, não dá para desfazer resposta
 
   salvar(nome, obj) {
     setDoc(ref(nome, obj.id), { ...obj, sv: serverTimestamp() }).catch(aviso);
@@ -89,6 +97,15 @@ window.nuvem = {
       { itens: arrayUnion(rev), atualizadoEm: Date.now(), sv: serverTimestamp() },
       { merge: true }
     ).catch(aviso);
+  },
+
+  // Cartão e revisão vão no mesmo lote ("tudo ou nada"). O número da revisão fica em
+  // "apagadas" para o aparelho que já a recebeu também tirar a cópia dele.
+  desfazerResposta(card, rev) {
+    const lote = writeBatch(bd);
+    lote.set(ref("cards", card.id), { ...card, sv: serverTimestamp() });
+    lote.set(...escritaDesfeita(rev));
+    lote.commit().catch(aviso);
   },
 
     salvarVarios(cards) {
@@ -275,6 +292,7 @@ async function enviarPendentes() {
       { merge: true },
     ])
   );
+  p.desfeitas.forEach((rev) => escritas.push(escritaDesfeita(rev)));
 
   // O Firestore guarda os lotes no aparelho e envia quando houver internet
   for (let i = 0; i < escritas.length; i += 400) {
@@ -368,7 +386,7 @@ function ouvir(estado) {
 export async function iniciarNuvem(app, user) {
   ultimoPedido = { app, user };
   if (iniciando || (uid === user.uid && window.nuvem.pronta)) return;
-  iniciando = true;
+  iniciando = window.nuvem.ligando = true;
   try {
     uid = user.uid;
     if (!bd) bd = criarBanco(app);
@@ -378,6 +396,13 @@ export async function iniciarNuvem(app, user) {
       await primeiraSincronizacao();
       limparFila(); // já foi tudo enviado (ou trocado pelos dados da conta)
       estado = { decks: 0, cards: 0, revisoes: 0 };
+      localStorage.setItem(chaveEstado(), JSON.stringify(estado));
+    }
+
+    // Uma vez por aparelho: relê as revisões, porque a versão anterior do app ignorava "apagadas"
+    if (!estado.leuApagadas) {
+      estado.revisoes = 0;
+      estado.leuApagadas = true;
       localStorage.setItem(chaveEstado(), JSON.stringify(estado));
     }
 
@@ -396,7 +421,7 @@ export async function iniciarNuvem(app, user) {
       "\n\nO app continua funcionando neste aparelho. Tente de novo ao reabrir, com internet."
     );
   } finally {
-    iniciando = false;
+    iniciando = window.nuvem.ligando = false;
   }
 }
 

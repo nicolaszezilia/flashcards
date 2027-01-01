@@ -701,6 +701,28 @@ async function renderizarCards() {
       item.appendChild(linhaTags);
     }
 
+    if (card.suspenso) {
+      const linha = document.createElement("div");
+      linha.className = "card-suspenso";
+      linha.innerHTML = '<span class="selo-suspenso">Suspenso</span>';
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-estudar-deck";
+      btn.textContent = "Reativar";
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        btn.disabled = true;
+        try {
+          await alterarCard(card.id, { suspenso: false });
+        } catch (erro) {
+          alert("Não consegui reativar: " + erro);
+        }
+        renderizarCards();
+      });
+      linha.appendChild(btn);
+      item.appendChild(linha);
+    }
+
     item.addEventListener("click", () => abrirModalCard(card));
     lista.appendChild(item);
   });
@@ -822,20 +844,41 @@ async function salvarModalCard() {
   const tags = lerTags(inputTags.value);
   const tipo = cloze ? "cloze" : "basico";
   if (cardEmEdicao) {
-    await salvarCard({ ...cardEmEdicao, frente, verso, tags, tipo });
-  } else {
-    await salvarCard({ deckId: deckAberto.id, frente, verso, tags, tipo, criadoEm: Date.now() });
+    if (sessao && sessao.ocupada) return;
+    const gravar = () => alterarCard(cardEmEdicao.id, { frente, verso, tags, tipo });
+    const r = sessao ? await gravarNaSessao(gravar) : await gravar();
+    if (r === undefined) return;
+    if (!r) {
+      alert("Este cartão foi apagado em outro aparelho. Nada foi salvo.");
+      return;
+    }
+    fecharModalCard();
+    if (sessao) trocarCardAtual(r.card);
+    else renderizarCards();
+    return;
   }
 
+  await salvarCard({ deckId: deckAberto.id, frente, verso, tags, tipo, criadoEm: Date.now() });
   fecharModalCard();
   renderizarCards();
 }
 
 async function apagarModalCard() {
   if (!confirm("Apagar este cartão?")) return;
-  await apagarCard(cardEmEdicao.id);
+  const id = cardEmEdicao.id;
+  if (!sessao) {
+    await apagarCard(id);
+    fecharModalCard();
+    renderizarCards();
+    return;
+  }
+  if (sessao.ocupada) return;
+  const r = await gravarNaSessao(() => apagarCard(id).then(() => true));
+  if (!r) return;
   fecharModalCard();
-  renderizarCards();
+  if (sessao.ultima && sessao.ultima.id === id) sessao.ultima = null;
+  sessao.fila.shift();
+  mostrarProximoCard();
 }
 
 // Envolve o texto selecionado com ** ** (negrito)
@@ -966,7 +1009,8 @@ async function renderizarEstudo() {
 
 // ---------- Estudo ----------
 const TODOS_DECKS = { id: "__todos", nome: "Todos os decks" };
-let sessao = null; // { fila, respondidos, revelado, origem }
+// ultima = o que o "Desfazer" precisa: { id, campos, rev }; ocupada = gravação em andamento
+let sessao = null; // { fila, respondidos, revelado, abertas, origem, ultima, ocupada }
 
 async function iniciarEstudo(deck, origem, filtro = null) {
   if (deck) deckAberto = deck;
@@ -1003,14 +1047,14 @@ async function iniciarEstudo(deck, origem, filtro = null) {
 
   pendentes.sort((a, b) => a.proxima - b.proxima);
   novos.sort((a, b) => a.criadoEm - b.criadoEm);
-  const fila = [...pendentes, ...novos];
+  const fila = ordenarFila(pendentes, novos);
 
   if (fila.length === 0) {
     alert("Nada para estudar neste deck agora (ou o limite de hoje já foi atingido). 🎉");
     return;
   }
 
-  sessao = { fila, respondidos: 0, revelado: false, origem: origem || "deck" };
+  sessao = { fila, respondidos: 0, revelado: false, origem: origem || "deck", ultima: null, ocupada: false };
   document.body.classList.add("estudando");
   mostrarTela("estudo");
   document.getElementById("titulo").textContent = deckAberto.nome;
@@ -1022,13 +1066,14 @@ async function iniciarEstudo(deck, origem, filtro = null) {
 }
 
 function mostrarProximoCard() {
+  document.querySelectorAll(".btn-desfazer").forEach((b) => b.classList.toggle("oculto", !sessao.ultima));
   if (sessao.fila.length === 0) {
     terminarEstudo();
     return;
   }
 
-  const card = sessao.fila[0];
   sessao.revelado = false;
+  sessao.abertas = new Set();
 
   document.getElementById("estudo-progresso").textContent = "Restam " + sessao.fila.length;
   // Visual: barra de progresso e entrada suave do cartão
@@ -1040,7 +1085,13 @@ function mostrarProximoCard() {
   cartaoEl.classList.remove("entra");
   void cartaoEl.offsetWidth; // reinicia a animação
   cartaoEl.classList.add("entra");
-    sessao.abertas = new Set();
+  desenharCard();
+  window.scrollTo(0, 0);
+}
+
+// Cartão atual com a resposta escondida (só as lacunas de sessao.abertas aparecem)
+function desenharCard() {
+  const card = sessao.fila[0];
     document.getElementById("estudo-frente").innerHTML = ehCloze(card)
     ? formatarClozeEstudo(card.frente, sessao.abertas, false, card.imagens)
     : formatarTexto(card.frente, card.imagens);
@@ -1050,7 +1101,6 @@ function mostrarProximoCard() {
   document.getElementById("notas").classList.add("oculto");
   document.getElementById("btn-mostrar").classList.remove("oculto");
   document.getElementById("estudo-acoes").classList.remove("oculto");
-  window.scrollTo(0, 0);
 }
 
 function revelarResposta() {
@@ -1073,25 +1123,108 @@ function revelarResposta() {
   });
 }
 
+// Faz uma gravação por vez durante o estudo (evita toque duplo). Se falhar, avisa e não
+// mexe na sessão. Devolve undefined quando não há o que atualizar na tela.
+async function gravarNaSessao(operacao) {
+  const s = sessao;
+  s.ocupada = true;
+  try {
+    const r = await operacao();
+    return sessao === s ? r : undefined; // saiu do estudo enquanto gravava
+  } catch (erro) {
+    alert("Não consegui salvar, nada foi alterado: " + erro);
+  } finally {
+    s.ocupada = false;
+  }
+}
+
 async function responder(nota) {
-  if (!sessao || !sessao.revelado) return;
-  sessao.revelado = false; // evita toque duplo
+  if (!sessao || !sessao.revelado || sessao.ocupada) return;
 
-  const card = sessao.fila.shift();
-  const atualizado = calcularRevisao(card, nota);
+  const card = sessao.fila[0];
+  const novo = calcularRevisao(card, nota);
+  const r = await gravarNaSessao(() =>
+    alterarCard(card.id, Object.fromEntries(CAMPOS_SRS.map((k) => [k, novo[k]])), {
+      incluirRev: {
+        cardId: card.id,
+        deckId: card.deckId,
+        nota: nota,
+        estadoAntes: estadoDoCard(card),
+        quando: Date.now(),
+      },
+    })
+  );
+  if (r === undefined) return;
 
-  await salvarCard(atualizado);
-  await salvarRevisao({
-    cardId: card.id,
-    deckId: card.deckId,
-    nota: nota,
-    estadoAntes: estadoDoCard(card),
-    quando: Date.now(),
-  });
-
-  sessao.respondidos += 1;
-  if (atualizado.estado === "aprendendo") sessao.fila.push(atualizado);
+  sessao.fila.shift();
+  if (r) { // null = apagado em outro aparelho: só sai da fila
+    sessao.respondidos += 1;
+    sessao.ultima = {
+      id: card.id,
+      campos: Object.fromEntries([...CAMPOS_SRS, "atualizadoEm"].map((k) => [k, r.antes[k]])),
+      rev: r.rev,
+    };
+    if (r.card.estado === "aprendendo" && !r.card.suspenso) sessao.fila.push(r.card);
+  }
   mostrarProximoCard();
+}
+
+// Volta a última resposta: agendamento do cartão, revisão, fila e progresso
+async function desfazer() {
+  if (!sessao || !sessao.ultima || sessao.ocupada) return;
+  if (window.nuvem && window.nuvem.ligando) {
+    alert("A sincronização ainda está sendo ligada. Tente desfazer de novo em instantes.");
+    return;
+  }
+  const { id, campos, rev } = sessao.ultima;
+  const r = await gravarNaSessao(() => alterarCard(id, campos, { removerRev: rev }));
+  if (r === undefined) return;
+
+  sessao.ultima = null;
+  if (r) {
+    sessao.respondidos -= 1;
+    sessao.fila = sessao.fila.filter((c) => c.id !== id);
+    if (!r.card.suspenso) sessao.fila.unshift(r.card);
+  } else {
+    alert("Não dá para desfazer: este cartão foi apagado em outro aparelho.");
+  }
+  if (sessao.fila.length) {
+    document.getElementById("estudo-fim").classList.add("oculto");
+    document.getElementById("estudo-sessao").classList.remove("oculto");
+  }
+  mostrarProximoCard();
+}
+
+function editarAtual() {
+  if (sessao && sessao.fila.length && !sessao.ocupada) abrirModalCard(sessao.fila[0]);
+}
+
+async function suspenderAtual() {
+  if (!sessao || !sessao.fila.length || sessao.ocupada) return;
+  const id = sessao.fila[0].id;
+  const r = await gravarNaSessao(() => alterarCard(id, { suspenso: true }));
+  if (r === undefined) return;
+  sessao.fila.shift();
+  mostrarProximoCard();
+}
+
+// Depois de editar: mesmo ponto da sessão, com a resposta e as lacunas como estavam
+function trocarCardAtual(card) {
+  const antigas = sessao.fila[0].frente.match(REGEX_CLOZE) || [];
+  const novas = card.frente.match(REGEX_CLOZE) || [];
+  const abertas = new Set();
+  sessao.abertas.forEach((i) => {
+    let n = novas[i] === antigas[i] ? i : novas.indexOf(antigas[i]);
+    if (n < 0 && novas.length === antigas.length) n = i; // só mudou o texto da própria lacuna
+    if (n >= 0) abertas.add(n);
+  });
+  const revelado = sessao.revelado || (ehCloze(card) && abertas.size >= novas.length);
+
+  sessao.fila[0] = card;
+  sessao.abertas = abertas;
+  sessao.revelado = false;
+  desenharCard();
+  if (revelado) revelarResposta();
 }
 
 function terminarEstudo() {
@@ -1149,6 +1282,40 @@ document.querySelectorAll(".nota").forEach((b) => {
   b.addEventListener("click", () => responder(Number(b.dataset.nota)));
 });
 
+// Sem o foco no botão, a barra de espaço volta a ser "mostrar resposta"
+const aoClicar = (acao) => (e) => {
+  e.currentTarget.blur();
+  acao();
+};
+document.querySelectorAll(".btn-desfazer").forEach((b) => b.addEventListener("click", aoClicar(desfazer)));
+document.getElementById("btn-editar-estudo").addEventListener("click", aoClicar(editarAtual));
+document.getElementById("btn-suspender").addEventListener("click", aoClicar(suspenderAtual));
+
+// ---------- Atalhos de teclado (só durante o estudo) ----------
+const ATALHOS = {
+  " ": () => sessao.fila.length && revelarResposta(),
+  1: () => responder(0),
+  2: () => responder(1),
+  3: () => responder(2),
+  4: () => responder(3),
+  u: desfazer,
+  e: editarAtual,
+  s: suspenderAtual,
+};
+document.addEventListener("keydown", (e) => {
+  if (!sessao || e.ctrlKey || e.metaKey || e.altKey) return;
+  const acao = ATALHOS[e.key.toLowerCase()];
+  if (!acao) return;
+  const alvo = e.target instanceof Element ? e.target : document.body;
+  if (alvo.closest("input, textarea, select, [contenteditable]")) return;
+  if (document.querySelector(".modal:not(.oculto), .imp-aberto, #tela-sync, .tela-erro, body.bloqueado")) return;
+  // Espaço em um botão alcançado pelo Tab continua acionando esse botão
+  const botao = e.key === " " && alvo.closest("button");
+  if (botao && botao.offsetParent) return;
+  e.preventDefault(); // espaço não rola a página; "e" não cai no campo que abre
+  if (!e.repeat) acao();
+});
+
 // ---------- Backup (exportar / importar) ----------
 function dataLocal() {
   const d = new Date();
@@ -1184,6 +1351,7 @@ async function exportarBackup() {
       decks: dados.decks,
       cards: dados.cards,
       revisoes: dados.revisoes,
+      metaDia: lerMeta(),
     };
     const nome = "flashcards-backup-" + dataLocal() + ".json";
     const arquivo = new File([JSON.stringify(backup)], nome, { type: "application/json" });
@@ -1246,6 +1414,10 @@ async function importarBackup(arquivo) {
     if (!confirm(aviso)) return;
 
     await substituirTudo(dados);
+    if (metaValida(dados.metaDia)) { // backup antigo não tem: fica a meta deste aparelho
+      localStorage.setItem("metaDia", String(dados.metaDia));
+      document.getElementById("meta-dia").value = dados.metaDia;
+    }
     deckAberto = null;
     renderizarDecks();
     alert("Backup importado com sucesso!");
