@@ -15,11 +15,9 @@
     nav.prepend(marca);
   }
 
-  const tela = document.getElementById("tela-decks");
-  const painel = document.createElement("section");
-  painel.id = "painel-hoje";
-  painel.className = "oculto";
-  tela.prepend(painel);
+  const painel = document.getElementById("painel-hoje");
+  const progresso = document.getElementById("progresso");
+  const C = 263.9; // circunferência do anel (raio 42)
 
   function nivel(qtd) {
     if (!qtd) return 0;
@@ -53,6 +51,7 @@
       const hoje = await paraHoje();
       if (hoje.decks === 0) {
         painel.classList.add("oculto");
+        progresso.classList.add("oculto");
         return;
       }
       const m = await calcularMetricas();
@@ -65,32 +64,39 @@
       const meta = lerMeta();
 
       const textoTotal =
-        hoje.total === 0 ? "Tudo em dia por hoje" : hoje.total + (hoje.total === 1 ? " cartão para hoje" : " cartões para hoje");
+        hoje.total === 0
+          ? '<b class="ph-zerado">Tudo em dia por hoje</b>'
+          : '<b><span class="ph-num">' + hoje.total + "</span>" + (hoje.total === 1 ? " cartão para hoje" : " cartões para hoje") + "</b>";
       const streak =
         '<span class="ph-streak' + (m.streak === 0 ? " zero" : "") + '">' + icone("chama") +
-        (m.streak === 1 ? "1 dia" : m.streak + " dias") + "</span>";
+        (m.streak === 1 ? "1 dia" : m.streak + " dias seguidos") + "</span>";
 
       painel.innerHTML =
-        '<div class="ph-resumo">' +
-        '<div class="ph-topo"><b>' + textoTotal + "</b>" + streak + "</div>" +
-        '<div class="ph-tira" aria-hidden="true">' + celulas(porDia, DIAS_TIRA, "ph-dia") + "</div>" +
-        '<p class="ph-sub">' + m.hoje + " de " + meta + " respondidos hoje</p>" +
+        '<div class="ph-resumo' + (m.hoje >= meta ? " completo" : "") + '">' +
+        '<div class="ph-meta"><svg class="ph-anel" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42"/>' +
+        '<circle class="ph-anel-fill" cx="50" cy="50" r="42" style="stroke-dashoffset:' + C * (1 - Math.min(m.hoje / meta, 1)) + '"/></svg>' +
+        '<p class="ph-sub"><b>' + m.hoje + "</b><span> de " + meta + "</span><small> respondidos hoje</small></p></div>" +
+        '<div class="ph-topo">' + textoTotal + streak + "</div>" +
         '<button type="button" class="ph-estudar"' + (hoje.total === 0 ? " disabled" : "") + ">" +
         '<svg class="ico"><use href="#i-play"/></svg>Estudar tudo</button>' +
-        "</div>" +
-        '<div class="ph-stats">' +
-        '<div class="ph-stat"><b>' + m.streak + '</b><span>sequência atual (dias)</span></div>' +
-        '<div class="ph-stat"><b>' + m.maior + '</b><span>melhor sequência (dias)</span></div>' +
-        '<div class="ph-stat"><b>' + m.hoje + '</b><span>respondidos hoje</span></div>' +
-        '<div class="ph-stat"><b>' + m.total + '</b><span>respostas no total</span></div>' +
-        "</div>" +
-        '<div class="ph-mapa-caixa"><h3>Últimas 16 semanas</h3>' +
-        '<div class="ph-mapa">' + celulas(porDia, DIAS_MAPA, "ph-dia") + "</div></div>";
+        "</div>";
+
+      const nv = calcularNivel(m.total);
+      progresso.querySelector(".ph-tira").innerHTML = celulas(porDia, DIAS_TIRA, "ph-dia");
+      progresso.querySelector(".ph-mapa").innerHTML = celulas(porDia, DIAS_MAPA, "ph-dia");
+      progresso.querySelector(".pg-numeros").innerHTML =
+        '<div class="pg-num"><b>Nível ' + nv.n + '</b><div class="pg-barra"><i style="width:' + nv.pct + '%"></i></div><span>faltam ' + nv.faltam + "</span></div>" +
+        '<div class="pg-num"><b>' + m.maior + "</b><span>melhor sequência (dias)</span></div>" +
+        '<div class="pg-num"><b>' + m.total + "</b><span>respostas no total</span></div>" +
+        '<div class="pg-num"><b id="est-hoje">0</b><span>cartões estudados hoje</span></div>';
+      desenharSelos(m);
+      desenharEstatisticas(dados.revisoes || []);
 
       painel.querySelector(".ph-estudar").addEventListener("click", () => {
         iniciarEstudo(TODOS_DECKS, "inicio");
       });
       painel.classList.remove("oculto");
+      progresso.classList.remove("oculto");
     } catch (erro) {
       console.warn("Painel:", erro);
     }

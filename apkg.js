@@ -314,13 +314,13 @@
       await salvarVariosCards(novos);
       fechar();
       renderizarDecks();
-      alert(
+      avisar(
         novos.length + (novos.length === 1 ? " cartão importado" : " cartões importados") +
         " em " + grupos.size + (grupos.size === 1 ? " deck." : " decks.") +
         (repetidos ? "\n" + repetidos + " repetido(s) foram ignorados." : "")
       );
     } catch (erro) {
-      alert("Não consegui importar: " + (erro.message || erro));
+      avisar("Não consegui importar: " + (erro.message || erro), true);
       mostrarPrevia();
       btnImportar.disabled = false;
     }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#F2F3F5">
+  <meta name="theme-color" content="#F5F6F7">
   <title>Flashcards</title>
   <link rel="stylesheet" href="style.css">
   <link rel="manifest" href="manifest.json">
@@ -41,6 +41,16 @@
 
   <main>
     <section id="tela-decks" class="tela">
+      <div id="painel-hoje" class="oculto"></div>
+      <details id="progresso" class="progresso oculto">
+        <summary>Progresso <span class="ph-tira" aria-hidden="true"></span></summary>
+        <div class="pg-corpo">
+          <div class="pg-bloco pg-larga pg-numeros"></div>
+          <div class="pg-bloco" id="estatisticas"></div>
+          <div class="pg-bloco pg-mapa"><h3>Últimas 16 semanas</h3><div class="ph-mapa"></div></div>
+          <div class="pg-bloco pg-larga" id="secao-selos"></div>
+        </div>
+      </details>
       <div id="vazio-decks" class="vazio">
         <div class="vazio-icone"><svg class="ico"><use href="#i-decks"/></svg></div>
         <h3>Nenhum deck ainda</h3>

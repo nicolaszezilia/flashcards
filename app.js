@@ -80,6 +80,46 @@ function htmlContadores(c) {
   );
 }
 
+// ---------- Avisos e confirmação (no lugar das janelas do navegador) ----------
+const caixaAvisos = document.createElement("div");
+caixaAvisos.id = "avisos";
+caixaAvisos.setAttribute("role", "status");
+document.body.appendChild(caixaAvisos);
+
+// Aviso que some sozinho (ou com um toque). Não trava a tela.
+function avisar(texto, erro = false) {
+  [...caixaAvisos.children].find((x) => x.textContent === texto)?.remove(); // toque repetido não empilha
+  const a = document.createElement("button");
+  a.type = "button";
+  a.className = "aviso" + (erro ? " erro" : "");
+  a.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-' + (erro ? "alerta" : "concluido") + '"/></svg><span></span>';
+  a.lastChild.textContent = texto;
+  a.addEventListener("click", () => a.remove());
+  caixaAvisos.appendChild(a);
+  setTimeout(() => a.remove(), Math.max(4000, texto.length * 70));
+}
+
+// Pergunta antes de uma ação. Devolve true só se tocar no botão da ação;
+// Cancelar, Esc e toque fora devolvem false.
+function confirmar(titulo, texto, acao, perigo = true) {
+  return new Promise((resolve) => {
+    const d = document.createElement("dialog");
+    d.className = "modal";
+    d.setAttribute("aria-labelledby", "confirma-titulo");
+    d.innerHTML =
+      '<form method="dialog" class="modal-caixa"><h2 id="confirma-titulo"></h2><p class="confirma-texto"></p>' +
+      '<div class="confirma-botoes"><button class="btn" value="">Cancelar</button>' +
+      '<button class="btn ' + (perigo ? "perigo-cheio" : "principal") + '" value="sim"></button></div></form>';
+    d.querySelector("h2").textContent = titulo;
+    d.querySelector("p").textContent = texto;
+    d.querySelector('[value="sim"]').textContent = acao;
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+    d.addEventListener("close", () => { d.remove(); resolve(d.returnValue === "sim"); });
+    document.body.appendChild(d);
+    d.showModal();
+  });
+}
+
 // ---------- Navegação entre telas ----------
 function mostrarTela(nome) {
   document.querySelectorAll(".tela").forEach((t) => t.classList.remove("ativa"));
@@ -113,7 +153,7 @@ function aplicarTema(tema) {
 
   document
     .querySelector('meta[name="theme-color"]')
-    .setAttribute("content", tema === "claro" ? "#F2F3F5" : "#0E0E0E");
+    .setAttribute("content", tema === "claro" ? "#F5F6F7" : "#111214");
 }
 
 document.querySelectorAll(".botao-tema").forEach((b) => {
@@ -182,7 +222,7 @@ function somarContadores(ids, cardsMapa, feitosMapa, filtro = null) {
 // Recuo da linha (máximo de 5 níveis, para não estourar a tela)
 // Subdecks ganham classes para ter cor própria: sub-1, sub-2, sub-3 (repete depois)
 function aplicarRecuo(item, nivel) {
-  item.style.marginLeft = Math.min(nivel, 5) * 12 + "px";
+  item.style.setProperty("--nivel", Math.min(nivel, 5));
   if (nivel > 0) {
     item.classList.add("sub", "sub-" + (((nivel - 1) % 3) + 1));
   }
@@ -279,7 +319,7 @@ async function renderizarDecks() {
     // Número grande: quantos cartões este deck tem para hoje
     const hoje = pend.novos + pend.aprender + pend.revisar;
     const num = document.createElement("span");
-    num.className = "deck-hoje";
+    num.className = "deck-hoje" + (hoje === 0 ? " zero" : "");
     num.textContent = hoje;
     num.addEventListener("click", () => abrirDeck(deck));
 
@@ -288,15 +328,6 @@ async function renderizarDecks() {
     const nome = document.createElement("span");
     nome.className = "deck-nome";
     nome.textContent = deck.nome;
-    if (nivel > 0) {
-      const pai = decks.find((d) => d.id === deck.parentId);
-      if (pai) {
-        const rotuloPai = document.createElement("span");
-        rotuloPai.className = "deck-pai";
-        rotuloPai.textContent = pai.nome;
-        info.append(rotuloPai);
-      }
-    }
     const contador = document.createElement("span");
     contador.className = "deck-qtd";
     contador.textContent =
@@ -388,7 +419,7 @@ async function salvarModal() {
     return;
   }
   if (nome.includes("::")) {
-    alert('O nome não pode conter "::" (esse símbolo separa os níveis na importação).');
+    avisar('O nome não pode conter "::" (esse símbolo separa os níveis na importação).', true);
     input.focus();
     return;
   }
@@ -398,7 +429,7 @@ async function salvarModal() {
   const pai = atual ? atual.parentId ?? null : paiNovo;
 
   if (nomeDuplicado(decks, pai, nome, atual ? atual.id : null)) {
-    alert('Já existe um deck chamado "' + nome + '" aqui. Escolha outro nome.');
+    avisar('Já existe um deck chamado "' + nome + '" aqui. Escolha outro nome.', true);
     input.focus();
     return;
   }
@@ -475,7 +506,7 @@ document.getElementById("mover-ok").addEventListener("click", async () => {
     fecharModalMover();
     renderizarDecks();
   } catch (erro) {
-    alert(erro.message);
+    avisar(erro.message, true);
   }
 });
 
@@ -574,7 +605,7 @@ document.getElementById("exc-ok").addEventListener("click", async () => {
       'APAGAR DEFINITIVAMENTE o deck "' + c.deck.nome + '", ' + c.qtdSub + " subdeck(s) e " +
       c.qtdCards + " cartão(ões)?\n\nIsso não pode ser desfeito.";
   }
-  if (!confirm(texto)) return;
+  if (!(await confirmar("Excluir deck", texto, "Excluir"))) return;
 
   const botao = document.getElementById("exc-ok");
   botao.disabled = true; // evita toque duplo
@@ -588,7 +619,7 @@ document.getElementById("exc-ok").addEventListener("click", async () => {
     fecharModalExcluir();
     renderizarDecks();
   } catch (erro) {
-    alert("Não consegui excluir: " + erro.message);
+    avisar("Não consegui excluir: " + erro.message, true);
   } finally {
     botao.disabled = false;
   }
@@ -715,7 +746,7 @@ async function renderizarCards() {
         try {
           await alterarCard(card.id, { suspenso: false });
         } catch (erro) {
-          alert("Não consegui reativar: " + erro);
+          avisar("Não consegui reativar: " + erro, true);
         }
         renderizarCards();
       });
@@ -792,7 +823,7 @@ function aplicarLacuna() {
   const ini = campo.selectionStart;
   const fim = campo.selectionEnd;
   if (ini === fim) {
-    alert("Primeiro selecione a palavra ou o trecho que vai virar lacuna.");
+    avisar("Primeiro selecione a palavra ou o trecho que vai virar lacuna.", true);
     return;
   }
   const sel = campo.value.slice(ini, fim);
@@ -832,7 +863,7 @@ async function salvarModalCard() {
     return;
   }
   if (cloze && !temCloze(frente)) {
-    alert("Marque pelo menos uma lacuna: selecione um trecho e toque em [...] Lacuna.");
+    avisar("Marque pelo menos uma lacuna: selecione um trecho e toque em [...] Lacuna.", true);
     campoFrente.focus();
     return;
   }
@@ -849,7 +880,7 @@ async function salvarModalCard() {
     const r = sessao ? await gravarNaSessao(gravar) : await gravar();
     if (r === undefined) return;
     if (!r) {
-      alert("Este cartão foi apagado em outro aparelho. Nada foi salvo.");
+      avisar("Este cartão foi apagado em outro aparelho. Nada foi salvo.", true);
       return;
     }
     fecharModalCard();
@@ -864,7 +895,7 @@ async function salvarModalCard() {
 }
 
 async function apagarModalCard() {
-  if (!confirm("Apagar este cartão?")) return;
+  if (!(await confirmar("Apagar cartão", "Apagar este cartão?", "Apagar"))) return;
   const id = cardEmEdicao.id;
   if (!sessao) {
     await apagarCard(id);
@@ -1041,7 +1072,7 @@ async function iniciarEstudo(deck, origem, filtro = null) {
   );
 
   if (totalCards === 0) {
-    alert("Este deck (e seus subdecks) ainda não tem cartões. Crie alguns primeiro.");
+    avisar("Este deck (e seus subdecks) ainda não tem cartões. Crie alguns primeiro.", true);
     return;
   }
 
@@ -1050,7 +1081,7 @@ async function iniciarEstudo(deck, origem, filtro = null) {
   const fila = ordenarFila(pendentes, novos);
 
   if (fila.length === 0) {
-    alert("Nada para estudar neste deck agora (ou o limite de hoje já foi atingido). 🎉");
+    avisar("Nada para estudar neste deck agora (ou o limite de hoje já foi atingido). 🎉");
     return;
   }
 
@@ -1132,7 +1163,7 @@ async function gravarNaSessao(operacao) {
     const r = await operacao();
     return sessao === s ? r : undefined; // saiu do estudo enquanto gravava
   } catch (erro) {
-    alert("Não consegui salvar, nada foi alterado: " + erro);
+    avisar("Não consegui salvar, nada foi alterado: " + erro, true);
   } finally {
     s.ocupada = false;
   }
@@ -1173,7 +1204,7 @@ async function responder(nota) {
 async function desfazer() {
   if (!sessao || !sessao.ultima || sessao.ocupada) return;
   if (window.nuvem && window.nuvem.ligando) {
-    alert("A sincronização ainda está sendo ligada. Tente desfazer de novo em instantes.");
+    avisar("A sincronização ainda está sendo ligada. Tente desfazer de novo em instantes.", true);
     return;
   }
   const { id, campos, rev } = sessao.ultima;
@@ -1186,7 +1217,7 @@ async function desfazer() {
     sessao.fila = sessao.fila.filter((c) => c.id !== id);
     if (!r.card.suspenso) sessao.fila.unshift(r.card);
   } else {
-    alert("Não dá para desfazer: este cartão foi apagado em outro aparelho.");
+    avisar("Não dá para desfazer: este cartão foi apagado em outro aparelho.", true);
   }
   if (sessao.fila.length) {
     document.getElementById("estudo-fim").classList.add("oculto");
@@ -1372,7 +1403,7 @@ async function exportarBackup() {
     localStorage.setItem("ultimoBackup", String(Date.now()));
     mostrarUltimoBackup();
   } catch (erro) {
-    alert("Não consegui exportar: " + erro);
+    avisar("Não consegui exportar: " + erro, true);
   }
 }
 
@@ -1400,10 +1431,12 @@ function validarBackup(d) {
 }
 
 async function importarBackup(arquivo) {
-  if (window.nuvem && window.nuvem.pronta) {
-    alert("Com a sincronização ligada, importar backup ainda não está liberado (chega em uma próxima etapa). A importação de cartões por texto/CSV funciona normalmente.");
-    return;
-  }
+  const sincronizando = () => {
+    if (!(window.nuvem && window.nuvem.pronta)) return false;
+    avisar("Com a sincronização ligada, importar backup ainda não está liberado (chega em uma próxima etapa). A importação de cartões por texto/CSV funciona normalmente.", true);
+    return true;
+  };
+  if (sincronizando()) return;
   try {
     const dados = JSON.parse(await arquivo.text());
     validarBackup(dados);
@@ -1411,7 +1444,8 @@ async function importarBackup(arquivo) {
     const aviso =
       "Importar backup com " + dados.decks.length + " deck(s) e " + dados.cards.length +
       " cartão(ões)?\n\nISSO APAGA tudo que está neste aparelho e coloca o conteúdo do backup no lugar.";
-    if (!confirm(aviso)) return;
+    if (!(await confirmar("Importar backup", aviso, "Importar"))) return;
+    if (sincronizando()) return; // pode ter ligado enquanto a pergunta estava na tela
 
     await substituirTudo(dados);
     if (metaValida(dados.metaDia)) { // backup antigo não tem: fica a meta deste aparelho
@@ -1420,9 +1454,9 @@ async function importarBackup(arquivo) {
     }
     deckAberto = null;
     renderizarDecks();
-    alert("Backup importado com sucesso!");
+    avisar("Backup importado com sucesso!");
   } catch (erro) {
-    alert("Não consegui importar: " + erro.message);
+    avisar("Não consegui importar: " + erro.message, true);
   }
 }
 
