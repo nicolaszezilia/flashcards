@@ -129,7 +129,7 @@ blocoSair.append(textoConta, textoSync, botaoSair);
 document.getElementById("tela-ajustes").appendChild(blocoSair);
 
 botaoSair.addEventListener("click", async () => {
-  if (confirm("Sair da conta neste aparelho?")) await signOut(auth);
+  if (await confirmar("Sair da conta", "Sair da conta neste aparelho?", "Sair", false)) await signOut(auth);
 });
 
 // ---------- Reage a entrar / sair ----------

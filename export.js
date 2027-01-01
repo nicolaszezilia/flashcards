@@ -57,7 +57,7 @@
   async function abrir() {
     decks = await listarDecks();
     if (decks.length === 0) {
-      alert("Você ainda não tem nenhum deck para exportar.");
+      avisar("Você ainda não tem nenhum deck para exportar.", true);
       return;
     }
 
@@ -122,7 +122,7 @@
       if (!compartilhou) baixarArquivo(arquivo);
       fechar();
     } catch (erro) {
-      alert("Não consegui exportar: " + erro);
+      avisar("Não consegui exportar: " + erro, true);
     } finally {
       btnExportar.disabled = false;
     }

@@ -164,8 +164,8 @@ function perguntarModo(local, nuvemDecks) {
       '<button id="sync-nuvem" class="perigo">Usar só os dados da conta (apaga os deste aparelho)</button>'
     );
     caixa.querySelector("#sync-enviar").addEventListener("click", () => resolve("enviar"));
-    caixa.querySelector("#sync-nuvem").addEventListener("click", () => {
-      if (confirm("Isso APAGA os decks e cartões deste aparelho e traz os da conta. Continuar?")) {
+    caixa.querySelector("#sync-nuvem").addEventListener("click", async () => {
+      if (await confirmar("Usar só os dados da conta", "Isso APAGA os decks e cartões deste aparelho e traz os da conta. Continuar?", "Continuar")) {
         resolve("nuvem");
       }
     });
@@ -416,9 +416,10 @@ export async function iniciarNuvem(app, user) {
     aviso(e);
     window.nuvem.pronta = false;
     status();
-    alert(
+    avisar(
       "Não consegui ligar a sincronização: " + (e.message || e) +
-      "\n\nO app continua funcionando neste aparelho. Tente de novo ao reabrir, com internet."
+      "\n\nO app continua funcionando neste aparelho. Tente de novo ao reabrir, com internet.",
+      true
     );
   } finally {
     iniciando = window.nuvem.ligando = false;

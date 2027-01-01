@@ -101,7 +101,6 @@ function desenharPainel(m) {
   const C = 263.9; // circunferência do anel (raio 42)
   const meta = lerMeta();
   const frac = Math.min(m.hoje / meta, 1);
-  const nv = calcularNivel(m.total);
   const completo = m.hoje >= meta;
 
   const textoStreak =
@@ -117,41 +116,28 @@ function desenharPainel(m) {
     '<svg viewBox="0 0 100 100"><circle class="anel-trilho" cx="50" cy="50" r="42"/>' +
     '<circle class="anel-fill" cx="50" cy="50" r="42"/></svg>' +
     '<div class="anel-centro"><b>' + m.hoje + "</b><small>de " + meta + "</small></div></div>" +
-    '<div class="painel-info">' +
     '<div class="streak' + (m.streak === 0 ? " zero" : "") + '">' + icone("chama") + "<span>" + textoStreak + "</span></div>" +
-    dica +
-    '<div class="nivel"><div class="nivel-topo"><span>Nível ' + nv.n + "</span><span>faltam " + nv.faltam + "</span></div>" +
-    '<div class="nivel-barra"><i></i></div></div></div>';
+    dica;
 
   // dois frames depois, para a transição de preenchimento aparecer
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       const c = p.querySelector(".anel-fill");
-      const b = p.querySelector(".nivel-barra i");
       if (c) c.style.strokeDashoffset = C * (1 - frac);
-      if (b) b.style.width = nv.pct + "%";
     })
   );
 }
 
-// ---------- Selos (aba Ajustes) ----------
+// ---------- Selos (seção Progresso, na tela de decks) ----------
 function desenharSelos(m) {
-  const ref = document.querySelector("#tela-ajustes .titulo-secao");
-  if (!ref) return;
-  let sec = document.getElementById("secao-selos");
-  if (!sec) {
-    sec = document.createElement("div");
-    sec.id = "secao-selos";
-    ref.before(sec);
-  }
-
+  const sec = document.getElementById("secao-selos");
   let vistos = [];
   try { vistos = JSON.parse(localStorage.getItem("selosVistos") || "[]"); } catch (e) {}
   const ganhos = SELOS.filter((s) => s.ok(m));
   const qtd = ganhos.length;
 
   sec.innerHTML =
-    '<h2 class="titulo-secao">Conquistas <span class="selos-qtd">' + qtd + "/" + SELOS.length + "</span></h2>" +
+    '<h3>Conquistas <span class="selos-qtd">' + qtd + "/" + SELOS.length + "</span></h3>" +
     '<div class="selos">' +
     SELOS.map((s) => {
       const ok = s.ok(m);

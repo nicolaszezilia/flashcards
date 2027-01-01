@@ -1,31 +1,5 @@
 // import.js — importar cartões de texto/CSV (com suporte a subdecks "A::B::C")
 (function () {
-  // ---------- Estilo (só desta janela) ----------
-  const estilo = document.createElement("style");
-  estilo.textContent = `
-  .imp-fundo{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center}
-  .imp-fundo.imp-aberto{display:flex}
-  .imp-caixa{width:100%;max-width:560px;max-height:92vh;overflow-y:auto;background:#1e1e22;color:#eee;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-sizing:border-box}
-  @media (min-width:700px){.imp-fundo{align-items:center}.imp-caixa{border-radius:16px}}
-  .imp-caixa h2{margin:0 0 8px;font-size:20px}
-  .imp-ajuda{font-size:14px;opacity:.75;margin:0 0 12px;line-height:1.4}
-  .imp-caixa label{display:block;font-size:14px;margin:12px 0 4px;opacity:.85}
-  .imp-caixa select,.imp-caixa input[type=text],.imp-caixa textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:12px;border-radius:10px;border:1px solid #555;background:#2a2a30;color:inherit}
-  .imp-caixa textarea{min-height:140px;resize:vertical}
-  .imp-previa{margin:12px 0;font-size:14px;line-height:1.5}
-  .imp-ex{opacity:.75;margin-top:4px}
-  .imp-linha{display:flex;gap:10px;margin-top:12px}
-  .imp-linha button{flex:1;min-height:48px;font-size:16px;font-family:inherit;border-radius:12px;border:1px solid #555;background:transparent;color:inherit}
-  .imp-linha button.imp-principal{background:#4f8cff;border-color:#4f8cff;color:#fff;font-weight:600}
-  .imp-linha button:disabled{opacity:.5}
-  :root[data-tema="claro"] .imp-caixa{background:#fff;color:#111}
-  :root[data-tema="claro"] .imp-caixa select,
-  :root[data-tema="claro"] .imp-caixa input[type=text],
-  :root[data-tema="claro"] .imp-caixa textarea{background:#f2f2f5;border-color:#ccc}
-  :root[data-tema="claro"] .imp-linha button{border-color:#ccc}
-  `;
-  document.head.appendChild(estilo);
-
   // ---------- Janela ----------
   const fundo = document.createElement("div");
   fundo.className = "imp-fundo";
@@ -227,7 +201,7 @@
   async function importar() {
     const { cartoes } = interpretar(areaTexto.value);
     if (cartoes.length === 0) {
-      alert("Não encontrei nenhum cartão. Use o formato: frente;verso (um por linha).");
+      avisar("Não encontrei nenhum cartão. Use o formato: frente;verso (um por linha).", true);
       areaTexto.focus();
       return;
     }
@@ -287,13 +261,13 @@
       await salvarVariosCards(novos);
       fechar();
       renderizarDecks();
-      alert(
+      avisar(
         novos.length + (novos.length === 1 ? " cartão importado" : " cartões importados") +
         " em " + grupos.size + (grupos.size === 1 ? " deck." : " decks.") +
         (repetidos ? "\n" + repetidos + " repetido(s) foram ignorados." : "")
       );
     } catch (erro) {
-      alert("Não consegui importar: " + (erro.message || erro));
+      avisar("Não consegui importar: " + (erro.message || erro), true);
     } finally {
       btnImportar.disabled = false;
     }
