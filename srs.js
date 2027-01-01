@@ -8,6 +8,14 @@ function lerLimites() {
   return { novos: ler("limiteNovos", 20), revisoes: ler("limiteRevisoes", 200) };
 }
 
+// Meta de respostas por dia (Ajustes). Padrão: 20
+const META_MAX = 1000;
+const metaValida = (v) => Number.isInteger(v) && v >= 1 && v <= META_MAX;
+function lerMeta() {
+  const v = Number(localStorage.getItem("metaDia"));
+  return metaValida(v) ? v : 20;
+}
+
 // Meia-noite de hoje + n dias
 function somarDias(ts, n) {
   const d = new Date(ts);
@@ -31,7 +39,9 @@ function tagsDoCard(card) {
 }
 
 // filtro: { tipo: "todos" | "errados" | "tag", tag: "cardio" }
+// Cartão suspenso fica fora de todas as filas e contadores
 function filtrarCards(cards, filtro) {
+  cards = cards.filter((c) => !c.suspenso);
   if (!filtro || filtro.tipo === "todos") return cards;
 
   if (filtro.tipo === "errados") {
@@ -70,6 +80,68 @@ function montarFila(cards, feitos = { novos: 0, revisoes: 0 }, agora = Date.now(
 
   const pendentes = [...aprendendo, ...revisoes].sort((a, b) => a.proxima - b.proxima);
   return [...pendentes, ...novos];
+}
+
+// Intercalação ligada por padrão (Ajustes)
+const intercalarLigado = () => localStorage.getItem("intercalar") !== "0";
+
+// Espalha decks e tags pela lista. O i-ésimo cartão de um grupo de N, em uma lista de T, tem
+// lugar ideal perto de i * T / N; sai sempre o cartão mais atrasado em relação ao ideal do
+// seu deck e das suas tags, com desconto para quem repete o grupo do cartão anterior.
+// No empate vale a ordem original. Só muda a ordem. anterior = cartão que vem antes da lista.
+function intercalar(cards, anterior = null) {
+  const gruposDe = (c) => ["d:" + c.deckId, ...new Set(tagsDoCard(c).map((t) => "t:" + t))];
+  const grupos = new Map(); // "d:deck" ou "t:tag" -> { qtd, ideal }
+  const montes = new Map(); // cartões com o mesmo deck e as mesmas tags, na ordem original
+  cards.forEach((card, i) => {
+    const chaves = gruposDe(card);
+    chaves.forEach((g) => grupos.set(g, { qtd: (grupos.get(g)?.qtd || 0) + 1 }));
+    const chave = [...chaves].sort().join(" ");
+    if (!montes.has(chave)) montes.set(chave, { chaves, itens: [] });
+    montes.get(chave).itens.push({ card, i });
+  });
+  // Ponto de partida diferente para cada grupo (o maior na frente): com todos no mesmo ponto,
+  // os grupos pequenos sairiam juntos e deixariam uma sequência longa do maior.
+  for (const tipo of ["d:", "t:"]) {
+    [...grupos]
+      .filter(([k]) => k.startsWith(tipo))
+      .sort(([, a], [, b]) => b.qtd - a.qtd)
+      .forEach(([, g], i) => (g.ideal = (cards.length / g.qtd) * ((i * 0.618034) % 1)));
+  }
+
+  const saida = [];
+  let ultimos = anterior ? gruposDe(anterior) : [];
+  for (let pos = 0; pos < cards.length; pos++) {
+    const quando = (g) => grupos.get(g).ideal + (ultimos.includes(g) ? 2 : 0); // 2 posições
+    let melhor = null;
+    let menor = Infinity;
+    for (const m of montes.values()) {
+      if (m.itens.length === 0) continue;
+      const [deck, ...tags] = m.chaves;
+      // sem tag = nem adiantado nem atrasado
+      const valor = quando(deck) + (tags.length ? tags.reduce((s, t) => s + quando(t), 0) / tags.length : pos);
+      const empate = Math.abs(valor - menor) < 1e-9;
+      if (empate ? m.itens[0].i < melhor.itens[0].i : valor < menor) {
+        melhor = m;
+        menor = valor;
+      }
+    }
+    saida.push(melhor.itens.shift().card);
+    melhor.chaves.forEach((g) => (grupos.get(g).ideal += cards.length / grupos.get(g).qtd));
+    ultimos = melhor.chaves;
+  }
+  return saida;
+}
+
+// Ordem da sessão. pendentes e novos já chegam ordenados e cortados pelos limites diários.
+function ordenarFila(pendentes, novos) {
+  if (!intercalarLigado()) return [...pendentes, ...novos];
+  // "aprendendo" vencido vai na frente: a intercalação nunca atrasa os passos curtos
+  const fila = pendentes.filter((c) => estadoDoCard(c) === "aprendendo");
+  const revisoes = pendentes.filter((c) => estadoDoCard(c) !== "aprendendo");
+  fila.push(...intercalar(revisoes, fila.at(-1)));
+  fila.push(...intercalar(novos, fila.at(-1)));
+  return fila;
 }
 
 // nota: 0 = Errei, 1 = Difícil, 2 = Bom, 3 = Fácil
@@ -128,6 +200,9 @@ function calcularRevisao(card, nota, agora = Date.now()) {
     ultimaRevisao: agora,
   };
 }
+
+// Tudo que uma resposta muda no cartão (é o que o "Desfazer" devolve)
+const CAMPOS_SRS = ["estado", "facilidade", "intervalo", "erros", "proxima", "ultimaRevisao"];
 
 // Texto que aparece embaixo de cada botão (ex.: "10 min", "4 d")
 function textoPrevia(card, nota) {

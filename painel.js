@@ -23,7 +23,7 @@
 
   function nivel(qtd) {
     if (!qtd) return 0;
-    const meta = typeof META_DIA === "number" ? META_DIA : 20;
+    const meta = lerMeta();
     if (qtd >= meta) return 3;
     return qtd >= meta / 2 ? 2 : 1;
   }
@@ -62,7 +62,7 @@
         const k = chaveDia(r.quando);
         porDia.set(k, (porDia.get(k) || 0) + 1);
       });
-      const meta = typeof META_DIA === "number" ? META_DIA : 20;
+      const meta = lerMeta();
 
       const textoTotal =
         hoje.total === 0 ? "Tudo em dia por hoje" : hoje.total + (hoje.total === 1 ? " cartão para hoje" : " cartões para hoje");

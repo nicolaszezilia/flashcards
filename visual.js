@@ -1,5 +1,4 @@
 // visual.js — gamificação leve. Só LÊ os dados; não altera nada.
-const META_DIA = 20; // respostas por dia para fechar o anel
 
 const ICONES = {
   chama:
@@ -58,7 +57,7 @@ async function calcularMetricas() {
   });
 
   // "meta batida" fica guardado para o selo não sumir amanhã
-  if (hoje >= META_DIA) localStorage.setItem("metaBatida", "1");
+  if (hoje >= lerMeta()) localStorage.setItem("metaBatida", "1");
 
   return {
     total: revs.length,
@@ -100,9 +99,10 @@ function desenharPainel(m) {
   }
 
   const C = 263.9; // circunferência do anel (raio 42)
-  const frac = Math.min(m.hoje / META_DIA, 1);
+  const meta = lerMeta();
+  const frac = Math.min(m.hoje / meta, 1);
   const nv = calcularNivel(m.total);
-  const completo = m.hoje >= META_DIA;
+  const completo = m.hoje >= meta;
 
   const textoStreak =
     m.streak === 0
@@ -116,7 +116,7 @@ function desenharPainel(m) {
     '<div class="anel">' +
     '<svg viewBox="0 0 100 100"><circle class="anel-trilho" cx="50" cy="50" r="42"/>' +
     '<circle class="anel-fill" cx="50" cy="50" r="42"/></svg>' +
-    '<div class="anel-centro"><b>' + m.hoje + "</b><small>de " + META_DIA + "</small></div></div>" +
+    '<div class="anel-centro"><b>' + m.hoje + "</b><small>de " + meta + "</small></div></div>" +
     '<div class="painel-info">' +
     '<div class="streak' + (m.streak === 0 ? " zero" : "") + '">' + icone("chama") + "<span>" + textoStreak + "</span></div>" +
     dica +

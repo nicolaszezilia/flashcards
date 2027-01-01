@@ -57,7 +57,7 @@ function avisarNuvem(nome, ids, enviar) {
 // Lê do aparelho o que está na fila: { decks: { existem: [...], apagados: [ids] }, ... }
 async function lerPendentes() {
   const fila = [...filaPendente()];
-  const saida = { chaves: fila };
+  const saida = { chaves: fila, desfeitas: [] };
   if (fila.length === 0) return saida;
   const db = await abrirBanco();
   await new Promise((resolve, reject) => {
@@ -65,6 +65,7 @@ async function lerPendentes() {
     fila.forEach((chave) => {
       const i = chave.indexOf(":");
       const nome = chave.slice(0, i);
+      if (nome === "desfeita") return saida.desfeitas.push(JSON.parse(chave.slice(i + 1)));
       const id = Number(chave.slice(i + 1));
       if (!["decks", "cards", "revisoes"].includes(nome) || !id) return;
       if (!saida[nome]) saida[nome] = { existem: [], apagados: [] };
@@ -305,10 +306,52 @@ async function apagarCard(id) {
   avisarNuvem("cards", [id], () => window.nuvem.apagar("cards", id));
 }
 
-async function salvarRevisao(rev) {
-  const r = { ...rev, id: rev.id ?? novoId() };
-  await transacao("revisoes", "readwrite", (s) => s.put(r));
-  avisarNuvem("revisoes", [r.id], () => window.nuvem.salvarRevisao(r));
+// Revisões desfeitas desde que o app abriu: um retrato atrasado da nuvem não as traz de volta
+const revisoesDesfeitas = new Set();
+
+// Muda só os campos pedidos de um cartão que já existe, junto com a revisão que entra ou
+// sai: ou grava tudo, ou nada. Campo com valor undefined é removido do cartão.
+// Devolve { antes, card, rev }, ou null se o cartão não existe mais neste aparelho.
+async function alterarCard(id, campos, { incluirRev = null, removerRev = null } = {}) {
+  const db = await abrirBanco();
+  const rev = incluirRev && { ...incluirRev, id: novoId() };
+  let antes = null;
+  let card = null;
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(["cards", "revisoes"], "readwrite");
+    const loja = tx.objectStore("cards");
+    loja.get(id).onsuccess = (e) => {
+      antes = e.target.result;
+      if (!antes) return;
+      card = { ...antes, atualizadoEm: Date.now(), ...campos };
+      Object.keys(card).forEach((k) => card[k] === undefined && delete card[k]);
+      loja.put(card);
+      if (rev) tx.objectStore("revisoes").put(rev);
+      if (removerRev) tx.objectStore("revisoes").delete(removerRev.id);
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+  if (!antes) return null;
+
+  // Já está gravado no aparelho: um problema no envio não pode parecer falha para quem chamou
+  try {
+    if (removerRev) {
+      revisoesDesfeitas.add(removerRev.id);
+      if (nuvemPronta()) window.nuvem.desfazerResposta(card, removerRev);
+      else {
+        enfileirar("cards", [id]);
+        enfileirar("desfeita", [JSON.stringify(removerRev)]);
+      }
+    } else {
+      avisarNuvem("cards", [id], () => window.nuvem.salvar("cards", card));
+      if (rev) avisarNuvem("revisoes", [rev.id], () => window.nuvem.salvarRevisao(rev));
+    }
+  } catch (e) {
+    console.warn("Sincronização:", e);
+  }
+  return { antes, card, rev };
 }
 
 // Lê tudo que está guardado, para o backup
@@ -390,8 +433,11 @@ async function aplicarRemoto(nome, d) {
 
     if (nome === "revisoes") {
       const loja = tx.objectStore("revisoes");
-      // Revisões nunca mudam: só entram as que ainda não existem aqui
+      const apagadas = new Set([...(dados.apagadas || []), ...revisoesDesfeitas]);
+      apagadas.forEach((id) => loja.delete(id));
+      // Revisões nunca mudam: só entram as que ainda não existem aqui (e não foram desfeitas)
       (dados.itens || []).forEach((r) => {
+        if (apagadas.has(r.id)) return;
         const req = loja.add(r);
         // Já existe: ignora sem derrubar a transação (e sem cair no tx.onerror)
         req.onerror = (ev) => {

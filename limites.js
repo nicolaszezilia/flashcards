@@ -1,4 +1,4 @@
-// limites.js — Fase 2, Etapa 5: limites diários em Ajustes
+// limites.js — Ajustes de estudo: limites diários, meta do dia e intercalação
 (function () {
   const caixa = document.createElement("div");
   caixa.className = "limites";
@@ -7,7 +7,12 @@
     <label for="lim-novos">Cartões novos por dia</label>
     <input type="number" id="lim-novos" inputmode="numeric" min="0" max="9999">
     <label for="lim-rev">Revisões por dia</label>
-    <input type="number" id="lim-rev" inputmode="numeric" min="0" max="9999">`;
+    <input type="number" id="lim-rev" inputmode="numeric" min="0" max="9999">
+    <h3 class="limites-outro">Meta diária</h3>
+    <label for="meta-dia">Respostas por dia (de 1 a ${META_MAX})</label>
+    <input type="number" id="meta-dia" inputmode="numeric" min="1" max="${META_MAX}" step="1">
+    <h3 class="limites-outro">Ordem do estudo</h3>
+    <label class="limites-opcao"><input type="checkbox" id="intercalar"> Intercalar decks e temas</label>`;
 
   const ancora = document.getElementById("btn-exportar-anki") || document.getElementById("btn-importar");
   ancora.after(caixa);
@@ -29,4 +34,20 @@
   }
   guardar("limiteNovos", campoNovos, 20);
   guardar("limiteRevisoes", campoRev, 200);
+
+  // Meta: só número inteiro de 1 a META_MAX; qualquer outra coisa mantém a que estava
+  const campoMeta = document.getElementById("meta-dia");
+  campoMeta.value = lerMeta();
+  campoMeta.addEventListener("change", () => {
+    const v = Number(campoMeta.value);
+    if (metaValida(v)) localStorage.setItem("metaDia", String(v));
+    campoMeta.value = lerMeta();
+    atualizarGamificacao(); // o selo de meta fica nesta mesma tela
+  });
+
+  const campoIntercalar = document.getElementById("intercalar");
+  campoIntercalar.checked = intercalarLigado();
+  campoIntercalar.addEventListener("change", () => {
+    localStorage.setItem("intercalar", campoIntercalar.checked ? "1" : "0");
+  });
 })();

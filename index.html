@@ -30,6 +30,8 @@
     <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></symbol>
     <symbol id="i-concluido" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></symbol>
     <symbol id="i-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+    <symbol id="i-desfazer" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-pausar" viewBox="0 0 24 24"><rect width="4" height="16" x="6" y="4" rx="1"/><rect width="4" height="16" x="14" y="4" rx="1"/></symbol>
     <symbol id="i-cartao" viewBox="0 0 24 24"><rect width="20" height="12" x="2" y="6" rx="2"/></symbol>
   </svg>
 
@@ -78,6 +80,11 @@
           <span id="estudo-progresso"></span>
         </div>
         <div class="barra-sessao"><div id="barra-sessao-fill"></div></div>
+        <div class="estudo-ferramentas">
+          <button type="button" id="btn-editar-estudo" class="btn-ferramenta"><svg class="ico"><use href="#i-editar"/></svg> Editar</button>
+          <button type="button" id="btn-suspender" class="btn-ferramenta"><svg class="ico"><use href="#i-pausar"/></svg> Suspender</button>
+          <button type="button" class="btn-ferramenta btn-desfazer oculto"><svg class="ico"><use href="#i-desfazer"/></svg> Desfazer</button>
+        </div>
         <div id="estudo-card" class="estudo-card">
           <div id="estudo-frente"></div>
           <hr id="estudo-linha" class="oculto">
@@ -90,6 +97,7 @@
         <h2>Sessão concluída</h2>
         <p id="estudo-resumo" class="resumo-fim"></p>
         <button id="btn-fim-estudo" class="btn principal">Voltar</button>
+        <button type="button" class="btn-ferramenta btn-desfazer oculto"><svg class="ico"><use href="#i-desfazer"/></svg> Desfazer última resposta</button>
       </div>
 
       <div id="estudo-acoes" class="estudo-acoes oculto">
@@ -100,6 +108,7 @@
           <button class="nota bom" data-nota="2">Bom<small id="prev-2"></small></button>
           <button class="nota facil" data-nota="3">Fácil<small id="prev-3"></small></button>
         </div>
+        <p class="dica-atalhos">Espaço: mostrar · 1 a 4: avaliar · U: desfazer · E: editar · S: suspender</p>
       </div>
     </section>
 
