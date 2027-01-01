@@ -1526,9 +1526,40 @@ async function iniciar() {
 
 iniciar();
 
-// ---------- Modo offline (service worker) ----------
+// ---------- Modo offline e versão nova (service worker) ----------
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js");
+  const sw = navigator.serviceWorker;
+  // Versão dos arquivos que esta página recebeu (o sw.js vem do mesmo lugar que eles)
+  const lerVersao = () =>
+    fetch("sw.js").then((r) => r.text()).then((t) => t.match(/flashcards-v\d+/)[0]).catch(() => null);
+  const aberta = lerVersao();
+
+  // Uma versão nova assumiu com o app aberto: avisa e espera o toque, nunca recarrega sozinho
+  sw.addEventListener("controllerchange", async () => {
+    const [minha, nova] = [await aberta, await lerVersao()];
+    if (minha !== nova) avisarVersaoNova();
   });
+
+  // Procura versão nova ao abrir e ao voltar para o app. Sem internet, tenta na próxima vez
+  const procurar = () =>
+    sw.register("sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {});
+  window.addEventListener("load", procurar);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") procurar();
+  });
+}
+
+// Fica na tela até um toque. Some durante o estudo e com janelas abertas (style.css)
+function avisarVersaoNova() {
+  if (document.querySelector(".aviso-versao")) return;
+  const a = document.createElement("div");
+  a.className = "aviso aviso-versao";
+  a.innerHTML =
+    "<span>Nova versão disponível</span>" +
+    '<button type="button" class="btn principal">Atualizar</button>' +
+    '<button type="button" class="aviso-fechar" aria-label="Agora não"><svg class="ico" aria-hidden="true"><use href="#i-fechar"/></svg></button>';
+  const [atualizar, fechar] = a.querySelectorAll("button");
+  atualizar.addEventListener("click", () => { atualizar.disabled = true; location.reload(); });
+  fechar.addEventListener("click", () => a.remove());
+  caixaAvisos.appendChild(a);
 }

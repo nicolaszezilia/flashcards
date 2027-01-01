@@ -664,6 +664,14 @@ body:has(dialog.modal) :is(.modal:not(dialog), #tela-sync) { visibility: hidden;
 }
 .aviso .ico { margin-top: 0; color: var(--destaque); }
 .aviso.erro .ico { color: var(--errei); }
+.aviso-versao { align-items: center; padding: 8px 8px 8px 16px; }
+.aviso-versao span { flex: 1; }
+.aviso-versao .btn { width: auto; min-height: 44px; margin: 0; padding: 0 16px; }
+.aviso-fechar { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -4px; border: none; background: none; }
+.aviso-fechar .ico { color: var(--texto-suave); }
+/* espera o fim do estudo e das janelas: um toque sem querer perderia o que está sendo feito */
+body.estudando .aviso-versao { display: none; }
+body:has(.modal:not(.oculto), .imp-aberto, #tela-sync, .bloqueado) .aviso-versao { display: none; }
 
 /* ----- PC: barra lateral e largura confortável ----- */
 @media (min-width: 1000px) {
